@@ -1,43 +1,63 @@
 #!/bin/bash
 
 # ============================================
-# USER EDITABLE: Recording duration (seconds)
+# USER EDITABLE
 # ============================================
-DURATION=10
+DURATION=30          # max recording length in seconds
+KEY=any              # any key stops; set to e.g. 'q' to require a specific key
 # ============================================
 
-# Terminal width
+WAV=/tmp/rec.wav
 COLS=$(tput cols)
 
-# Draw timer on the right side, in yellow, overwriting the same line
 draw_timer() {
-    local remaining=$1
-    local label=" ${remaining}s "
-    # Move to column 1, clear line, print padding then yellow timer
-		printf "\r\033[2K%s\033[93m%s\033[0m" "" "$label"
+    local label=" ${1}s "
+    printf "\r\033[2K%$((COLS - ${#label}))s\033[93m%s\033[0m" "" "$label"
 }
 
-echo "Recording... "
+clear_line() { printf "\r\033[2K"; }
 
-# Run arecord in background
-arecord -f S16_LE -r 16000 -c 1 -d "$DURATION" -q /tmp/rec.wav &
+echo "Recording... (press any key to stop, max ${DURATION}s)"
+
+# Start arecord in background (no -d; we stop it ourselves)
+arecord -f S16_LE -r 16000 -c 1 -q "$WAV" &
 ARECORD_PID=$!
 
-# Tick down the timer while arecord is running
-for ((i=DURATION; i>0; i--)); do
-    draw_timer "$i"
-    sleep 1
+# Start timer
+start_ms=$(date +%s%3N)
+elapsed=0
+
+# Wait for keypress OR timeout OR arecord death
+while kill -0 "$ARECORD_PID" 2>/dev/null; do
+    now_ms=$(date +%s%3N)
+    elapsed=$(( (now_ms - start_ms) / 1000 ))
+    remaining=$(( DURATION - elapsed ))
+    (( remaining < 0 )) && remaining=0
+    draw_timer "$remaining"
+
+    (( elapsed >= DURATION )) && break
+
+    # Poll keyboard for 100ms
+    if read -rsn1 -t 0.1 key; then
+        if [[ "$KEY" == "any" || "$key" == "$KEY" ]]; then
+            break
+        fi
+    fi
 done
-wait $ARECORD_PID
-draw_timer 0
-echo   # newline after timer
+
+# Stop arecord gracefully
+kill -INT "$ARECORD_PID" 2>/dev/null
+wait "$ARECORD_PID" 2>/dev/null
+
+clear_line
+echo "Stopped after ${elapsed}s."
 
 whisper_out() {
-	whisper-cli -m ~/Documents/ggml-tiny.bin -f /tmp/rec.wav 2>/dev/null \
-	| grep -E '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} --> [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\]' | sed -E 's/\[[0-9:.,]+\s*-->\s*[0-9:.,]+\]\s*//'
+    whisper-cli -m ~/Documents/ggml-tiny.bin -f "$WAV" 2>/dev/null \
+    | grep -E '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} --> [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\]' \
+    | sed -E 's/^\[[^]]*\]\s*//'
 }
 
 output=$(whisper_out)
-echo "$output" | xclip -selection clipboard
-echo "$output"
-
+printf '%s\n' "$output" | xclip -selection clipboard
+printf '%s\n' "$output"
