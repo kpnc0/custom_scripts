@@ -3,7 +3,7 @@
 # ============================================
 # USER EDITABLE
 # ============================================
-DURATION=30          # max recording length in seconds
+DURATION=60          # max recording length in seconds
 KEY=any              # any key stops; set to e.g. 'q' to require a specific key
 # ============================================
 
