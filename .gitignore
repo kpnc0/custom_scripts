@@ -1,0 +1,8 @@
+*
+
+!*.sh
+!xpz
+!.agents
+!license.md
+!.gitignore
+

@@ -53,7 +53,7 @@ clear_line
 echo "Stopped after ${elapsed}s."
 
 whisper_out() {
-    whisper-cli -m ~/Documents/ggml-tiny.bin -f "$WAV" 2>/dev/null \
+    whisper-cli -m ~/.models/ggml-tiny.bin -f "$WAV" 2>/dev/null \
     | grep -E '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} --> [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\]' \
     | sed -E 's/^\[[^]]*\]\s*//'
 }

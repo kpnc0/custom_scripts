@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# xpz - run functions from xpztools.sh without sourcing it.
+#
+# Usage:
+#   xpz <function> [args...]   run a function from the library
+#   xpz list                   list every function the library defines
+#   xpz -h | --help            show this help
+#
+# Examples:
+#   xpz portablemcBwrap 1.21.1
+#   xpz extract_links page.html -m
+#   xpz restricted_shell_home /home/me/sandbox
+#
+# The library is located next to this script (symlinks are resolved),
+# or at the path given in $SEC4_LIB.
+
+self="$(readlink -f -- "${BASH_SOURCE[0]}")"
+lib="${SEC4_LIB:-$(dirname -- "$self")/xpztools.sh}"
+
+usage() {
+    cat <<EOF
+Usage:
+  xpz <function> [args...]   run a function from the library
+  xpz list                   list available functions
+	xpz orchids								 list independent functions outside xpz namespace
+  xpz -h | --help            show this help
+
+Library: $lib
+(override with SEC4_LIB=/path/to/xpz_shards.sh)
+EOF
+}
+
+case "${1:-}" in
+    ""|-h|--help|help)
+        usage
+        exit 0
+        ;;
+esac
+
+if [[ ! -r "$lib" ]]; then
+    echo "xpz: cannot read library: $lib (set SEC4_LIB to its path)" >&2
+    exit 2
+fi
+
+# Snapshot the functions defined so far (xpz's own), then load the library
+# and record only the functions it adds. This keeps xpz's internals
+# out of reach of the dispatcher.
+before="$(declare -F | awk '{print $3}' | sort)"
+# shellcheck source=/dev/null
+source "$lib"
+after="$(declare -F | awk '{print $3}' | sort)"
+lib_funcs=()
+while IFS= read -r f; do
+    [[ -n "$f" ]] && lib_funcs+=("$f")
+done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
+
+is_lib_func() {
+    local f
+    for f in "${lib_funcs[@]}"; do
+        [[ "$f" == "$1" ]] && return 0
+    done
+    return 1
+}
+
+cmd="$1"
+shift
+
+if [[ "$cmd" == "list" ]]; then
+    printf '* \e[1;33m%s\e[0m\n' "${lib_funcs[@]}"
+    exit 0
+fi
+
+if [[ "$cmd" == "orchids" ]]; then
+	# 202611071912
+	# Purpose: list xpz4y-laboraties utilities and select the required
+	# Depends: fzf, coreutils
+
+	SCRIPT_DIR="$HOME/Scripts/"
+	printf "Love, XPZlabs\n\n"
+	selection=$(ls $SCRIPT_DIR | rg ".sh") 
+  printf '\e[1;36m%s\e[0m\n' "${selection[@]}"
+	exit 0
+fi
+
+if ! is_lib_func "$cmd"; then
+    echo "xpz: unknown function '$cmd'" >&2
+    echo "Run 'xpz list' to see available functions." >&2
+    exit 2
+fi
+
+"$cmd" "$@"
+exit $?
